@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Tic Tac Toe</title>
+  <style>
+    :root {
+      --cell-size: 100px;
+      --gap: 10px;
+      --line-color: #f3a6c8;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: system-ui, Arial, sans-serif;
+      background: linear-gradient(135deg, #f9f7f7, #fce2db, #dbe7f0);
+    }
+
+    .wrap { text-align: center; }
+
+    h1 { margin: 0 0 16px; color: #333; }
+
+    .board {
+      position: relative;            /* so overlay positions inside */
+      display: grid;
+      grid-template-columns: repeat(3, var(--cell-size));
+      grid-template-rows: repeat(3, var(--cell-size));
+      gap: var(--gap);
+      justify-content: center;
+      margin: 0 auto 14px;
+    }
+
+    .cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      display: grid;
+      place-items: center;
+      font-size: 2.2rem;
+      border-radius: 12px;
+      background: #fffafc;
+      border: 2px solid #e6c9d3;
+      cursor: pointer;
+      transition: background .2s;
+      user-select: none;
+    }
+    .cell:hover { background: #fce8f0; }
+    .cell.win { background: #ffe5ee; }
+
+    /* SVG overlay for the winning line */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;          /* never block clicks */
+    }
+
+    #status { margin: 8px 0 12px; font-weight: 600; color: #333; }
+
+    #reset {
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 8px;
+      background: #f8d7e3;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: background .2s;
+    }
+    #reset:hover { background: #f3c6d4; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Tic Tac Toe</h1>
+
+    <div class="board" id="board"></div>
+    <div id="status"></div>
+    <button id="reset">Reset Game</button>
+  </div>
+
+  <script>
+    const board = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const resetBtn = document.getElementById('reset');
+
+    let currentPlayer = 'X';
+    let gameActive = true;
+    let cells = Array(9).fill("");
+
+    const WIN_PATTERNS = [
+      [0,1,2], [3,4,5], [6,7,8],   // rows
+      [0,3,6], [1,4,7], [2,5,8],   // cols
+      [0,4,8], [2,4,6]             // diagonals
+    ];
+
+    function makeCell(i) {
+      const d = document.createElement('div');
+      d.className = 'cell';
+      d.dataset.index = i;
+      d.addEventListener('click', onCellClick);
+      return d;
+    }
+
+    function initBoard() {
+      board.innerHTML = '';
+      cells = Array(9).fill("");
+      for (let i = 0; i < 9; i++) board.appendChild(makeCell(i));
+      removeOverlay();
+      currentPlayer = 'X';
+      gameActive = true;
+      statusEl.textContent = "Player X's turn";
+    }
+
+    function onCellClick(e) {
+      if (!gameActive) return;
+      const idx = +e.currentTarget.dataset.index;
+      if (cells[idx]) return;
+
+      cells[idx] = currentPlayer;
+      e.currentTarget.textContent = currentPlayer;
+
+      const winCombo = getWinCombo();
+      if (winCombo) {
+        gameActive = false;
+        statusEl.textContent = `${currentPlayer} wins! 🎉`;
+        highlightAndStrike(winCombo);
+        return;
+      }
+
+      if (!cells.includes("")) {
+        gameActive = false;
+        statusEl.textContent = "It's a draw! 😐";
+        return;
+      }
+
+      currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+      statusEl.textContent = `Player ${currentPlayer}'s turn`;
+    }
+
+    function getWinCombo() {
+      for (const combo of WIN_PATTERNS) {
+        const [a,b,c] = combo;
+        if (cells[a] && cells[a] === cells[b] && cells[a] === cells[c]) return combo;
+      }
+      return null;
+    }
+
+    function highlightAndStrike(combo) {
+      // highlight winning cells
+      combo.forEach(i => board.children[i].classList.add('win'));
+      // draw exact line using SVG overlay
+      drawLineThrough(combo[0], combo[2]);
+    }
+
+    function ensureOverlay() {
+      let svg = board.querySelector('.overlay');
+      if (!svg) {
+        svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.classList.add('overlay');
+        board.appendChild(svg);
+      }
+      // match SVG coordinate system to board pixels
+      svg.setAttribute('width', board.clientWidth);
+      svg.setAttribute('height', board.clientHeight);
+      svg.setAttribute('viewBox', `0 0 ${board.clientWidth} ${board.clientHeight}`);
+      // clear previous lines
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      return svg;
+    }
+
+    function drawLineThrough(startIndex, endIndex) {
+      const svg = ensureOverlay();
+
+      const startCell = board.children[startIndex];
+      const endCell   = board.children[endIndex];
+
+      // centers relative to the board (because cells are direct children)
+      const x1 = startCell.offsetLeft + startCell.clientWidth / 2;
+      const y1 = startCell.offsetTop  + startCell.clientHeight / 2;
+      const x2 = endCell.offsetLeft   + endCell.clientWidth / 2;
+      const y2 = endCell.offsetTop    + endCell.clientHeight / 2;
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1);
+      line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2);
+      line.setAttribute('y2', y2);
+      line.setAttribute('stroke', getComputedStyle(document.documentElement)
+                         .getPropertyValue('--line-color').trim() || '#f3a6c8');
+      line.setAttribute('stroke-width', '8');
+      line.setAttribute('stroke-linecap', 'round');
+
+      svg.appendChild(line);
+    }
+
+    function removeOverlay() {
+      const svg = board.querySelector('.overlay');
+      if (svg) svg.remove();
+    }
+
+    resetBtn.addEventListener('click', initBoard);
+
+    // start
+    initBoard();
+  </script>
+</body>
+</html>
